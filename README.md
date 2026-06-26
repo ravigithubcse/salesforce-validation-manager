@@ -216,6 +216,66 @@ salesforce-validation-manager/
 
 ---
 
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart TB
+    Client["🌐 Angular 17 Frontend
+Toggle Rules · Enable All · Disable All"]
+
+    subgraph AUTH["🔐 OAuth 2.0 Flow"]
+        O1["Login with Salesforce"]
+        O2["Authorization Code Grant"]
+        O3["Access Token + Refresh Token"]
+    end
+
+    subgraph BE["☕ Spring Boot 3 Backend  (Java 17)"]
+        B1["🔀 OAuth Controller
+/oauth/login · /auth/callback"]
+        B2["🔧 Tooling API Client
+Fetch + Update Validation Rules"]
+        B3["🔄 Token Manager
+Refresh Token Rotation"]
+    end
+
+    subgraph SF["☁️ Salesforce Platform"]
+        S1["Salesforce Identity
+OAuth 2.0 Server"]
+        S2["Tooling API
+Account Validation Rules"]
+        S3["Connected App
+ValidationRuleManager"]
+    end
+
+    Client -->|Login click| O1 --> O2 --> S1
+    S1 --> O3 --> B3
+    Client -->|Fetch Rules| B2 --> S2
+    Client -->|Deploy changes| B2 --> S2
+    B1 <--> S3
+
+    classDef client fill:#0d47a1,stroke:#42a5f5,color:#e3f2fd
+    classDef auth fill:#1a237e,stroke:#7986cb,color:#e8eaf6
+    classDef be fill:#1b5e20,stroke:#66bb6a,color:#e8f5e9
+    classDef sf fill:#00396b,stroke:#1cb9c8,color:#e0f7fa
+    class Client client
+    class O1,O2,O3 auth
+    class B1,B2,B3 be
+    class S1,S2,S3 sf
+```
+
+**Request Flow:**
+1. **Angular 17 SPA** loads the validation rule manager UI with toggle controls for each rule
+2. User clicks **Login with Salesforce** — Spring Boot redirects to Salesforce Identity with OAuth 2.0 Authorization Code flow
+3. Salesforce returns an **authorization code** → Spring Boot exchanges it for `access_token` + `refresh_token`
+4. **Token Manager** handles refresh token rotation to keep the session alive without re-login
+5. **Tooling API Client** calls `GET /services/data/vXX.X/tooling/query` to fetch all Account Validation Rules
+6. User toggles rules Active/Inactive → Angular collects changes and calls Spring Boot's deploy endpoint
+7. **Spring Boot** sends `PATCH` requests to Salesforce Tooling API to apply each rule change in real-time
+8. Angular reflects updated rule states immediately via RxJS observables — no page reload needed
+
+---
+
 ## License
 
 MIT
